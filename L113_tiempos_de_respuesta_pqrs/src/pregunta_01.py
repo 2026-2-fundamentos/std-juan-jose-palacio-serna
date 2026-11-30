@@ -1,4 +1,86 @@
+import os
+
+import numpy as np
 import pandas as pd
+
+BASE = os.path.join(os.path.dirname(__file__), "..")
+
+PLAZO = 15
+
+DIAS = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+]
+
+
+def _dias_habiles(entrada, respuesta):
+    # busday_count incluye la fecha inicial y excluye la final; al sumar un día
+    # a ambas se excluye la fecha de entrada y se incluye la de respuesta
+    un_dia = pd.Timedelta(days=1)
+    inicio = (entrada + un_dia).to_numpy().astype("datetime64[D]")
+    fin = (respuesta + un_dia).to_numpy().astype("datetime64[D]")
+    return np.busday_count(inicio, fin)
+
+
+def _leer_canal(canal):
+    ruta = os.path.join(BASE, "data", f"historical_requests_{canal}.csv.gz")
+    df = pd.read_csv(ruta, dtype=str).drop_duplicates()
+    df["channel"] = canal
+    return df
+
+
+def _leer_solicitudes():
+    df = pd.concat([_leer_canal("letter"), _leer_canal("web")], ignore_index=True)
+    df["in_date"] = pd.to_datetime(df["in_date"], format="%Y-%m-%d")
+    df["out_date"] = pd.to_datetime(df["out_date"], format="%Y-%m-%d")
+
+    df["year"] = df["in_date"].dt.year
+    df["answered"] = df["out_date"].notna()
+    df["pending"] = ~df["answered"]
+    df["calendar_days"] = (df["out_date"] - df["in_date"]).dt.days
+
+    # las solicitudes pendientes quedan con NaN, así no entran en las medianas
+    respondidas = df["answered"]
+    df["business_days"] = np.nan
+    df.loc[respondidas, "business_days"] = _dias_habiles(
+        df.loc[respondidas, "in_date"], df.loc[respondidas, "out_date"]
+    )
+
+    # NaN <= 15 es falso, por lo que una pendiente no cumple el plazo
+    df["on_time"] = df["business_days"] <= PLAZO
+    return df
+
+
+def _resumen_canales(df):
+    return df.groupby("channel", as_index=False).agg(
+        requests=("in_date", "size"),
+        answered=("answered", "sum"),
+        pending=("pending", "sum"),
+        median_business_days=("business_days", "median"),
+        on_time_rate=("on_time", "mean"),
+    )
+
+
+def _resumen_anual(df):
+    return df.groupby(["year", "channel"], as_index=False).agg(
+        requests=("in_date", "size"),
+        pending=("pending", "sum"),
+        on_time_rate=("on_time", "mean"),
+    )
+
+
+def _resumen_dias(df):
+    resumen = df.groupby("day_name").agg(
+        requests=("in_date", "size"),
+        median_calendar_days=("calendar_days", "median"),
+        median_business_days=("business_days", "median"),
+    )
+    return resumen.reindex(DIAS).reset_index()
 
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -60,5 +142,16 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         letter,28138,...
         ...
     """
+    df = _leer_solicitudes()
 
-    raise NotImplementedError
+    canales = _resumen_canales(df)
+    anual = _resumen_anual(df)
+    dias = _resumen_dias(df)
+
+    salida = os.path.join(BASE, "submission")
+    os.makedirs(salida, exist_ok=True)
+    canales.to_csv(os.path.join(salida, "channel_summary.csv"), index=False)
+    anual.to_csv(os.path.join(salida, "yearly_summary.csv"), index=False)
+    dias.to_csv(os.path.join(salida, "entry_day_summary.csv"), index=False)
+
+    return canales, anual, dias

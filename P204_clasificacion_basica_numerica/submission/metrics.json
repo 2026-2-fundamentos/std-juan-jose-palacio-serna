@@ -1,0 +1,29 @@
+{
+  "positive_class": "M",
+  "train_size": 426,
+  "test_size": 143,
+  "selected_model": "base",
+  "selection_criterion": "cv_accuracy_mean",
+  "base": {
+    "accuracy": 0.986013986013986,
+    "precision": 1.0,
+    "recall": 0.9622641509433962,
+    "f1": 0.9807692307692307,
+    "roc_auc": 0.9958071278825995,
+    "true_negatives": 90,
+    "false_positives": 0,
+    "false_negatives": 2,
+    "true_positives": 51
+  },
+  "flexible": {
+    "accuracy": 0.958041958041958,
+    "precision": 0.9122807017543859,
+    "recall": 0.9811320754716981,
+    "f1": 0.9454545454545454,
+    "roc_auc": 0.9884696016771488,
+    "true_negatives": 85,
+    "false_positives": 5,
+    "false_negatives": 1,
+    "true_positives": 52
+  }
+}

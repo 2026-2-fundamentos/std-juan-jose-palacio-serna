@@ -1,3 +1,13 @@
+import os
+
+import pandas as pd
+
+
+def _leer_tabla(nombre):
+    ruta = os.path.join(os.path.dirname(__file__), "..", "data", nombre)
+    return pd.read_csv(ruta, sep="\t")
+
+
 def pregunta_03():
     """
     Usando `data/tbl0.tsv`, cuente cuántos registros hay para cada categoría
@@ -12,5 +22,5 @@ def pregunta_03():
         C     5
         ...
     """
-
-    raise NotImplementedError
+    tbl0 = _leer_tabla("tbl0.tsv")
+    return tbl0.groupby("c1").size()

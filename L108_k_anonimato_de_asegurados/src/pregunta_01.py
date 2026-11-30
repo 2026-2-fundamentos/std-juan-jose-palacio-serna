@@ -1,3 +1,73 @@
+import json
+import os
+
+import pandas as pd
+
+BASE = os.path.join(os.path.dirname(__file__), "..")
+
+K = 5
+
+ORIGINALES = ["age", "sex", "bmi", "children", "region"]
+
+ESQUEMAS = {
+    "with_children": ["age_group", "sex", "bmi_group", "children_group", "region"],
+    "without_children": ["age_group", "sex", "bmi_group", "region"],
+}
+
+
+def _agrupar(serie, limites, etiquetas):
+    # right=False: cada grupo incluye su límite inferior y excluye el superior
+    grupos = pd.cut(serie, bins=limites, labels=etiquetas, right=False)
+    return grupos.astype(str)
+
+
+def _leer_asegurados():
+    df = pd.read_csv(os.path.join(BASE, "data", "insurance.csv.gz"))
+    infinito = float("inf")
+
+    df["age_group"] = _agrupar(
+        df["age"], [18, 30, 40, 50, 65], ["18-29", "30-39", "40-49", "50-64"]
+    )
+    df["bmi_group"] = _agrupar(
+        df["bmi"],
+        [0, 18.5, 25, 30, infinito],
+        ["bajo peso", "normal", "sobrepeso", "obesidad"],
+    )
+    df["children_group"] = _agrupar(
+        df["children"], [0, 1, 3, infinito], ["0", "1-2", "3+"]
+    )
+    return df
+
+
+def _tamano_de_clase(df, columnas):
+    # para cada registro, cuántos registros hay en su clase de equivalencia
+    return df.groupby(columnas)["smoker"].transform("size")
+
+
+def _evaluar_esquema(df, columnas):
+    tamanos = _tamano_de_clase(df, columnas)
+    publicados = df[tamanos >= K]
+
+    clases = publicados.groupby(columnas)["smoker"].agg(["size", "nunique"])
+    sin_diversidad = clases[clases["nunique"] == 1]
+
+    resumen = {
+        "quasi_identifiers": columnas,
+        "equivalence_classes": int(df.groupby(columnas).ngroups),
+        "k_before_suppression": int(tamanos.min()),
+        "suppressed_records": len(df) - len(publicados),
+        "published_records": len(publicados),
+        "published_classes": len(clases),
+        "classes_without_smoker_diversity": len(sin_diversidad),
+        "records_without_smoker_diversity": int(sin_diversidad["size"].sum()),
+    }
+    return resumen, publicados
+
+
+def _proporcion_fumadores(df):
+    return float((df["smoker"] == "yes").mean())
+
+
 def pregunta_01():
     """
     Una aseguradora quiere publicar datos de sus afiliados para que un grupo
@@ -79,5 +149,37 @@ def pregunta_01():
           ...
         }
     """
+    df = _leer_asegurados()
+    tamanos_originales = _tamano_de_clase(df, ORIGINALES)
 
-    raise NotImplementedError
+    resumenes = {}
+    tablas = {}
+    for nombre, columnas in ESQUEMAS.items():
+        resumenes[nombre], tablas[nombre] = _evaluar_esquema(df, columnas)
+
+    seleccionado = min(resumenes, key=lambda n: resumenes[n]["suppressed_records"])
+    publicados = tablas[seleccionado]
+
+    reporte = {
+        "original_k": int(tamanos_originales.min()),
+        "original_unique_records": int((tamanos_originales == 1).sum()),
+        "schemes": resumenes,
+        "selected_scheme": seleccionado,
+        "mean_charges_original": float(df["charges"].mean()),
+        "mean_charges_published": float(publicados["charges"].mean()),
+        "smoker_rate_original": _proporcion_fumadores(df),
+        "smoker_rate_published": _proporcion_fumadores(publicados),
+    }
+
+    salida = os.path.join(BASE, "submission")
+    os.makedirs(salida, exist_ok=True)
+
+    ruta = os.path.join(salida, "privacy_report.json")
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(reporte, f, ensure_ascii=False, indent=2)
+
+    columnas = ESQUEMAS[seleccionado] + ["smoker", "charges"]
+    ruta = os.path.join(salida, "insurance_published.csv")
+    publicados[columnas].to_csv(ruta, index=False, encoding="utf-8")
+
+    return reporte

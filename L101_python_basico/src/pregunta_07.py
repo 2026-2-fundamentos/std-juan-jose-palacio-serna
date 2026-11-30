@@ -1,3 +1,24 @@
+import csv
+import gzip
+import os
+
+
+def _leer_filas():
+    ruta = os.path.join(os.path.dirname(__file__), "..", "data", "data.csv.gz")
+    with gzip.open(ruta, "rt", encoding="utf-8") as f:
+        contenido = f.read().splitlines()
+
+    sep = "\t" if "\t" in contenido[0] else ","
+    filas = [fila for fila in csv.reader(contenido, delimiter=sep) if fila]
+
+    # si la primera fila es encabezado (la segunda columna no es número), se quita
+    try:
+        int(filas[0][1])
+    except ValueError:
+        filas = filas[1:]
+    return filas
+
+
 def pregunta_07():
     """
     Para cada valor distinto de la segunda columna (`value`), construya la
@@ -10,5 +31,9 @@ def pregunta_07():
 
         [(0, ["C"]), (1, ["E", "B", "E"]), (2, ["A", "E"]), ...]
     """
+    grupos = {}
+    for fila in _leer_filas():
+        valor = int(fila[1])
+        grupos.setdefault(valor, []).append(fila[0])
 
-    raise NotImplementedError
+    return sorted(grupos.items())
