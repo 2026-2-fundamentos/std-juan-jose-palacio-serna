@@ -1,4 +1,35 @@
+import glob
+import os
+
 import pandas as pd
+
+BASE = os.path.join(os.path.dirname(__file__), "..")
+
+MESES = {
+    "jan": "01",
+    "feb": "02",
+    "mar": "03",
+    "apr": "04",
+    "may": "05",
+    "jun": "06",
+    "jul": "07",
+    "aug": "08",
+    "sep": "09",
+    "oct": "10",
+    "nov": "11",
+    "dec": "12",
+}
+
+
+def _leer_archivos():
+    patron = os.path.join(BASE, "data", "bank-marketing-campaing-*.csv.gz")
+    # pandas reconoce la compresión por la extensión .gz
+    tablas = [pd.read_csv(ruta) for ruta in sorted(glob.glob(patron))]
+    return pd.concat(tablas, ignore_index=True)
+
+
+def _binaria(serie, valor):
+    return (serie == valor).astype(int)
 
 
 def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -42,5 +73,52 @@ def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         0,1,261,...,2022-05-13
         ...
     """
+    df = _leer_archivos()
 
-    raise NotImplementedError
+    df["job"] = (
+        df["job"].str.replace(".", "", regex=False).str.replace("-", "_", regex=False)
+    )
+
+    educacion = df["education"].str.replace(".", "_", regex=False)
+    df["education"] = educacion.mask(educacion == "unknown")
+
+    df["credit_default"] = _binaria(df["credit_default"], "yes")
+    df["mortgage"] = _binaria(df["mortgage"], "yes")
+    df["previous_outcome"] = _binaria(df["previous_outcome"], "success")
+    df["campaign_outcome"] = _binaria(df["campaign_outcome"], "yes")
+
+    mes = df["month"].str.lower().map(MESES)
+    dia = df["day"].astype(str).str.zfill(2)
+    df["last_contact_date"] = "2022-" + mes + "-" + dia
+
+    client = df[
+        [
+            "client_id",
+            "age",
+            "job",
+            "marital",
+            "education",
+            "credit_default",
+            "mortgage",
+        ]
+    ]
+    campaign = df[
+        [
+            "client_id",
+            "number_contacts",
+            "contact_duration",
+            "previous_campaign_contacts",
+            "previous_outcome",
+            "campaign_outcome",
+            "last_contact_date",
+        ]
+    ]
+    economics = df[["client_id", "cons_price_idx", "euribor_three_months"]]
+
+    salida = os.path.join(BASE, "submission")
+    os.makedirs(salida, exist_ok=True)
+    client.to_csv(os.path.join(salida, "client.csv"), index=False)
+    campaign.to_csv(os.path.join(salida, "campaign.csv"), index=False)
+    economics.to_csv(os.path.join(salida, "economics.csv"), index=False)
+
+    return client, campaign, economics

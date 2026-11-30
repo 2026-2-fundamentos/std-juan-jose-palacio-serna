@@ -1,3 +1,37 @@
+import json
+import os
+
+import pandas as pd
+
+BASE = os.path.join(os.path.dirname(__file__), "..")
+
+COLUMNAS_REQUERIDAS = [
+    "supplier_id",
+    "supplier",
+    "country",
+    "city",
+    "purchase_date",
+    "amount",
+    "discount",
+    "weight",
+    "units",
+    "unit_price",
+    "contact_email",
+]
+
+
+def _normalizar_encabezado(nombre):
+    return nombre.replace(chr(0xFEFF), "").strip().lower().replace(" ", "_")
+
+
+def _leer_ventas():
+    ruta = os.path.join(BASE, "data", "ventas.csv.gz")
+    # todo se lee como texto y sin convertir a NaN, para no modificar los valores
+    df = pd.read_csv(ruta, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    df.columns = [_normalizar_encabezado(nombre) for nombre in df.columns]
+    return df
+
+
 def main():
     """
     Antes de limpiar o analizar un conjunto de datos, un analista debe
@@ -47,5 +81,40 @@ def main():
           "country_values": [" Colombia ", "CO", ...]
         }
     """
+    df = _leer_ventas()
+    columnas = set(df.columns)
+    requeridas = set(COLUMNAS_REQUERIDAS)
 
-    raise NotImplementedError
+    faltantes = {
+        columna: int(df[columna].str.strip().isin(["", "N/A"]).sum())
+        for columna in df.columns
+    }
+
+    emails_validos = df["contact_email"].str.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s.]+")
+
+    # los valores faltantes no son numéricos, así que quedan como NaN y se quitan
+    unidades = pd.to_numeric(df["units"], errors="coerce").dropna()
+    unidades_invalidas = (unidades <= 0) | (unidades % 1 != 0)
+
+    reporte = {
+        "row_count": len(df),
+        "column_count": len(df.columns),
+        "missing_required_columns": sorted(requeridas - columnas),
+        "unexpected_columns": sorted(columnas - requeridas),
+        "duplicate_row_count": int(df.duplicated().sum()),
+        "duplicate_supplier_id_row_count": int(
+            df["supplier_id"].duplicated(keep=False).sum()
+        ),
+        "missing_value_count_by_column": faltantes,
+        "invalid_email_count": int((~emails_validos).sum()),
+        "invalid_unit_count": int(unidades_invalidas.sum()),
+        "country_values": sorted(df["country"].unique()),
+    }
+
+    salida = os.path.join(BASE, "submission")
+    os.makedirs(salida, exist_ok=True)
+    ruta = os.path.join(salida, "data_quality_report.json")
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(reporte, f, ensure_ascii=False, indent=2)
+
+    return reporte

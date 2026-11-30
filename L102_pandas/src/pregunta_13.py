@@ -1,3 +1,13 @@
+import os
+
+import pandas as pd
+
+
+def _leer_tabla(nombre):
+    ruta = os.path.join(os.path.dirname(__file__), "..", "data", nombre)
+    return pd.read_csv(ruta, sep="\t")
+
+
 def pregunta_13():
     """
     Combine las tablas `data/tbl0.tsv` y `data/tbl2.tsv` usando la columna
@@ -14,5 +24,7 @@ def pregunta_13():
         C     81
         ...
     """
-
-    raise NotImplementedError
+    tbl0 = _leer_tabla("tbl0.tsv")
+    tbl2 = _leer_tabla("tbl2.tsv")
+    union = pd.merge(tbl0, tbl2, on="c0")
+    return union.groupby("c1")["c5b"].sum()

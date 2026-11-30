@@ -1,4 +1,66 @@
+import os
+
 import pandas as pd
+
+BASE = os.path.join(os.path.dirname(__file__), "..")
+
+HORA = "scheduled_departure_hour"
+AEROLINEA = "reporting_airline"
+OPERADOS = "operated_flights"
+DEMORADOS = "delayed_departure_15_flights"
+
+MINIMO_VUELOS = 100_000
+
+
+def _leer_vuelos():
+    ruta = os.path.join(BASE, "data", "flights_by_carrier_day_hour.csv.gz")
+    return pd.read_csv(ruta, usecols=[HORA, AEROLINEA, OPERADOS, DEMORADOS])
+
+
+def _tasas_por_hora(df):
+    horas = df.groupby(HORA, as_index=False)[[OPERADOS, DEMORADOS]].sum()
+    # los vuelos vienen como decimales (17.0), pero son conteos
+    horas = horas.astype({OPERADOS: int, DEMORADOS: int})
+    horas["delay_rate"] = horas[DEMORADOS] / horas[OPERADOS]
+    return horas.sort_values(HORA).reset_index(drop=True)
+
+
+def _posicion(serie):
+    # 1 es la peor aerolínea, es decir, la de mayor valor
+    return serie.rank(ascending=False, method="min").astype(int)
+
+
+def _ranking_aerolineas(df, horas):
+    # la tasa nacional de cada hora se asigna a cada fila según su hora
+    tasa_nacional = df[HORA].map(horas.set_index(HORA)["delay_rate"])
+    df = df.assign(expected_delayed_flights=df[OPERADOS] * tasa_nacional)
+
+    aerolineas = df.groupby(AEROLINEA, as_index=False)[
+        [OPERADOS, DEMORADOS, "expected_delayed_flights"]
+    ].sum()
+    aerolineas = aerolineas.astype({OPERADOS: int, DEMORADOS: int})
+
+    # se filtra al final: la tasa nacional usa los vuelos de todas las aerolíneas
+    aerolineas = aerolineas[aerolineas[OPERADOS] >= MINIMO_VUELOS].copy()
+
+    aerolineas["delay_rate"] = aerolineas[DEMORADOS] / aerolineas[OPERADOS]
+    aerolineas["observed_to_expected_ratio"] = (
+        aerolineas[DEMORADOS] / aerolineas["expected_delayed_flights"]
+    )
+    aerolineas["crude_rank"] = _posicion(aerolineas["delay_rate"])
+    aerolineas["adjusted_rank"] = _posicion(aerolineas["observed_to_expected_ratio"])
+
+    columnas = [
+        AEROLINEA,
+        OPERADOS,
+        DEMORADOS,
+        "delay_rate",
+        "expected_delayed_flights",
+        "observed_to_expected_ratio",
+        "crude_rank",
+        "adjusted_rank",
+    ]
+    return aerolineas.sort_values("adjusted_rank")[columnas].reset_index(drop=True)
 
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -57,5 +119,14 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame]:
         EV,819223,...,1,1
         ...
     """
+    df = _leer_vuelos()
 
-    raise NotImplementedError
+    horas = _tasas_por_hora(df)
+    aerolineas = _ranking_aerolineas(df, horas)
+
+    salida = os.path.join(BASE, "submission")
+    os.makedirs(salida, exist_ok=True)
+    horas.to_csv(os.path.join(salida, "hourly_delay_rates.csv"), index=False)
+    aerolineas.to_csv(os.path.join(salida, "carrier_adjusted_delays.csv"), index=False)
+
+    return horas, aerolineas

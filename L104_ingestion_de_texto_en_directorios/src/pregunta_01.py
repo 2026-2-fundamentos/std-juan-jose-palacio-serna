@@ -1,3 +1,29 @@
+import os
+
+import pandas as pd
+
+BASE = os.path.join(os.path.dirname(__file__), "..")
+
+
+def _leer_division(division):
+    ruta_division = os.path.join(BASE, "data", division)
+
+    filas = []
+    for sentimiento in sorted(os.listdir(ruta_division)):
+        ruta_sentimiento = os.path.join(ruta_division, sentimiento)
+        if not os.path.isdir(ruta_sentimiento):
+            continue
+
+        for archivo in sorted(os.listdir(ruta_sentimiento)):
+            if not archivo.endswith(".txt"):
+                continue
+            # los textos tienen caracteres especiales, por eso se fija utf-8
+            with open(os.path.join(ruta_sentimiento, archivo), encoding="utf-8") as f:
+                filas.append({"phrase": f.read().strip(), "target": sentimiento})
+
+    return pd.DataFrame(filas, columns=["phrase", "target"])
+
+
 def pregunta_01():
     """
     Las frases de este laboratorio no están en una tabla, sino en miles de
@@ -25,5 +51,9 @@ def pregunta_01():
         "Cardona slowed her vehicle , turned around ...",neutral
         ...
     """
+    salida = os.path.join(BASE, "submission")
+    os.makedirs(salida, exist_ok=True)
 
-    raise NotImplementedError
+    for division in ["train", "test"]:
+        ruta = os.path.join(salida, f"{division}_dataset.csv")
+        _leer_division(division).to_csv(ruta, index=False, encoding="utf-8")

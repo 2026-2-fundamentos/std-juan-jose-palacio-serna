@@ -1,3 +1,13 @@
+import os
+
+import pandas as pd
+
+
+def _leer_tabla(nombre):
+    ruta = os.path.join(os.path.dirname(__file__), "..", "data", nombre)
+    return pd.read_csv(ruta, sep="\t")
+
+
 def pregunta_05():
     """
     Usando `data/tbl0.tsv`, encuentre el valor máximo de la columna `c2` para
@@ -12,5 +22,5 @@ def pregunta_05():
         C    9
         ...
     """
-
-    raise NotImplementedError
+    tbl0 = _leer_tabla("tbl0.tsv")
+    return tbl0.groupby("c1")["c2"].max()

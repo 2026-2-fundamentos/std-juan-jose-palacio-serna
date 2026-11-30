@@ -1,0 +1,12 @@
+{
+  "source_records": 405,
+  "excluded_without_abstract": 18,
+  "documents": 387,
+  "terms": 3751,
+  "nonzero_values": 29386,
+  "density": 0.02024335284923159,
+  "total_tokens": 45373,
+  "min_document_frequency": 2,
+  "token_pattern": "[a-z][a-z0-9]+(?:-[a-z0-9]+)*",
+  "stop_words": "scikit-learn english"
+}
